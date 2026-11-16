@@ -99,10 +99,27 @@ final class PhysicsCharacterSpace {
     );
     final stepX = dx / steps, stepZ = dz / steps;
     var x = from.x, z = from.z;
+    var safeX = from.x, safeZ = from.z;
+    final probe = Vector3(x, from.y, z);
     for (var i = 0; i < steps; i++) {
-      if (canStand(x + stepX, z)) x += stepX;
-      if (canStand(x, z + stepZ)) z += stepZ;
+      if (canStand(x + stepX, z)) {
+        x += stepX;
+        probe
+          ..x = x
+          ..z = safeZ;
+        if (canStand(probe.x, probe.z)) safeX = probe.x;
+      }
+      if (canStand(x, z + stepZ)) {
+        z += stepZ;
+        probe
+          ..x = safeX
+          ..z = z;
+        if (canStand(probe.x, probe.z)) safeZ = probe.z;
+      }
     }
-    return Vector3(x, from.y, z);
+    final result = Vector3(x, from.y, z);
+    return canStand(result.x, result.z)
+        ? result
+        : Vector3(safeX, from.y, safeZ);
   }
 }

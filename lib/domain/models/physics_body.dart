@@ -172,22 +172,25 @@ class PhysicsBody {
     }
   }
 
+  static void _validateUnitInterval(double value, String name) {
+    if (!value.isFinite || value < 0 || value > 1) {
+      throw ArgumentError.value(
+        value,
+        name,
+        VrPhysicsConstants.errUnitInterval,
+      );
+    }
+  }
+
   void validateState() {
     _validateMass();
-    for (final entry in {
-      VrPhysicsConstants.paramRestitution: restitution,
-      VrPhysicsConstants.paramFriction: friction,
-      VrPhysicsConstants.paramLinearDamping: linearDamping,
-      VrPhysicsConstants.paramAngularDamping: angularDamping,
-    }.entries) {
-      if (!entry.value.isFinite || entry.value < 0 || entry.value > 1) {
-        throw ArgumentError.value(
-          entry.value,
-          entry.key,
-          VrPhysicsConstants.errUnitInterval,
-        );
-      }
-    }
+    _validateUnitInterval(restitution, VrPhysicsConstants.paramRestitution);
+    _validateUnitInterval(friction, VrPhysicsConstants.paramFriction);
+    _validateUnitInterval(linearDamping, VrPhysicsConstants.paramLinearDamping);
+    _validateUnitInterval(
+      angularDamping,
+      VrPhysicsConstants.paramAngularDamping,
+    );
     PhysicsValidator.validateFiniteVector(
       velocity,
       VrPhysicsConstants.paramVelocity,

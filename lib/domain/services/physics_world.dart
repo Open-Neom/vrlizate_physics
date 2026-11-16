@@ -124,8 +124,22 @@ class PhysicsWorld<T extends PhysicsBody> {
     Vector3 direction, {
     double maxDistance = VrPhysicsConstants.defaultMaxRaycastDistance,
   }) {
-    final hits = raycastAll(origin, direction, maxDistance: maxDistance);
-    return hits.isEmpty ? null : hits.first;
+    _validateRaycastInputs(origin, direction, maxDistance);
+    final dir = direction.normalized();
+    var bestDistance = maxDistance;
+    PhysicsRaycastHit? bestHit;
+
+    for (var i = 0; i < bodies.length; i++) {
+      final body = bodies[i];
+      final bounds = body.bounds;
+      if (bounds == null) continue;
+      final hit = _intersectBounds(body, bounds, origin, dir, bestDistance);
+      if (hit != null && (bestHit == null || hit.distance < bestDistance)) {
+        bestDistance = hit.distance;
+        bestHit = hit;
+      }
+    }
+    return bestHit;
   }
 
   /// Casts a ray from [origin] along [direction] up to [maxDistance] meters,
@@ -135,6 +149,29 @@ class PhysicsWorld<T extends PhysicsBody> {
     Vector3 direction, {
     double maxDistance = VrPhysicsConstants.defaultMaxRaycastDistance,
   }) {
+    _validateRaycastInputs(origin, direction, maxDistance);
+
+    final dir = direction.normalized();
+    final hits = <PhysicsRaycastHit>[];
+
+    for (final body in bodies) {
+      final bounds = body.bounds;
+      if (bounds == null) continue;
+      final hit = _intersectBounds(body, bounds, origin, dir, maxDistance);
+      if (hit != null) {
+        hits.add(hit);
+      }
+    }
+
+    hits.sort((a, b) => a.distance.compareTo(b.distance));
+    return List.unmodifiable(hits);
+  }
+
+  static void _validateRaycastInputs(
+    Vector3 origin,
+    Vector3 direction,
+    double maxDistance,
+  ) {
     PhysicsValidator.validateFiniteVector(
       origin,
       VrPhysicsConstants.paramOrigin,
@@ -157,21 +194,6 @@ class PhysicsWorld<T extends PhysicsBody> {
         VrPhysicsConstants.errPositiveMaxDistance,
       );
     }
-
-    final dir = direction.normalized();
-    final hits = <PhysicsRaycastHit>[];
-
-    for (final body in bodies) {
-      final bounds = body.bounds;
-      if (bounds == null) continue;
-      final hit = _intersectBounds(body, bounds, origin, dir, maxDistance);
-      if (hit != null) {
-        hits.add(hit);
-      }
-    }
-
-    hits.sort((a, b) => a.distance.compareTo(b.distance));
-    return List.unmodifiable(hits);
   }
 
   static PhysicsRaycastHit? _intersectBounds(

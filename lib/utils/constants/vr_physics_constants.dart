@@ -89,4 +89,14 @@ abstract final class VrPhysicsConstants {
       'Sphere collider radius must be finite and positive.';
   static const String errEmptyTriggerId =
       'Trigger volume id must not be empty.';
+  static const String errInvalidWorldCollider =
+      'World collider requires finite positive shape dimensions and non-empty id.';
+  static const String errDuplicateWorldColliderId =
+      'Duplicate world collider id.';
+
+  static const double defaultEyeHeightMeters = 1.6;
+  static const double defaultCharacterHeightMeters = 1.72;
+  static const double defaultMaxStepHeightMeters = 0.42;
+  static const double defaultJumpSpeedMetersPerSecond = 4.2;
+  static const int maxHorizontalSolverIterations = 4;
 }

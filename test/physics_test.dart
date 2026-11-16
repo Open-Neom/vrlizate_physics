@@ -2,6 +2,19 @@ import 'package:test/test.dart';
 import 'package:vector_math/vector_math.dart';
 import 'package:vrlizate_physics/vrlizate_physics.dart';
 
+class _CustomBoundsBody extends PhysicsBody {
+  _CustomBoundsBody({
+    required this.customBounds,
+    super.transform,
+    super.halfExtents,
+  });
+
+  final PhysicsBounds? Function() customBounds;
+
+  @override
+  PhysicsBounds? get bounds => customBounds();
+}
+
 PhysicsBody bodyAt(
   double x, {
   double y = 2,
@@ -182,6 +195,112 @@ void main() {
       PhysicsBody.resolveCollision(ghost, other);
       expect(other.transform.position.length, 0);
     });
+
+    test(
+      'SAIA-ENGINE-009: re-entrant boundsProvider calling nested PhysicsContact.detect preserves outer A bounds',
+      () {
+        final callLog = <String>[];
+        final a = PhysicsBody(
+          transform: PhysicsPose(position: Vector3.zero()),
+          halfExtents: Vector3.all(1.0),
+        );
+        final c = PhysicsBody(
+          transform: PhysicsPose(position: Vector3(100.0, 0.0, 0.0)),
+          halfExtents: Vector3.all(1.0),
+        );
+        final d = PhysicsBody(
+          transform: PhysicsPose(position: Vector3(101.0, 0.0, 0.0)),
+          halfExtents: Vector3.all(1.0),
+        );
+        final b = PhysicsBody(
+          transform: PhysicsPose(position: Vector3(0.5, 0.0, 0.0)),
+          halfExtents: Vector3.all(1.0),
+          boundsProvider: () {
+            callLog.add('b.boundsProvider:enter');
+            final inner = PhysicsContact.detect(c, d);
+            expect(inner, isNotNull);
+            expect(inner!.penetrationDepth, closeTo(1.0, 1e-6));
+            callLog.add('b.boundsProvider:exit');
+            return PhysicsBounds.fromCenterExtents(
+              Vector3(0.5, 0.0, 0.0),
+              Vector3.all(1.0),
+            );
+          },
+        );
+
+        final outer = PhysicsContact.detect(a, b);
+        expect(callLog, ['b.boundsProvider:enter', 'b.boundsProvider:exit']);
+        expect(outer, isNotNull);
+        expect(outer!.penetrationDepth, closeTo(1.5, 1e-6));
+        expect(outer.normal.x.abs(), closeTo(1.0, 1e-6));
+      },
+    );
+
+    test(
+      'SAIA-ENGINE-010 #1: PhysicsBody subclasses overriding get bounds (null or displaced box) are honored',
+      () {
+        final solid = PhysicsBody(
+          transform: PhysicsPose(position: Vector3.zero()),
+          halfExtents: Vector3.all(1.0),
+        );
+        final disabledSub = _CustomBoundsBody(
+          transform: PhysicsPose(position: Vector3.zero()),
+          halfExtents: Vector3.all(1.0),
+          customBounds: () => null,
+        );
+        expect(PhysicsContact.detect(disabledSub, solid), isNull);
+        expect(PhysicsContact.detect(solid, disabledSub), isNull);
+
+        // Subclass at transform (50,0,0) whose overridden bounds places its box at (0.5,0,0).
+        final displacedSub = _CustomBoundsBody(
+          transform: PhysicsPose(position: Vector3(50.0, 0.0, 0.0)),
+          halfExtents: Vector3.all(1.0),
+          customBounds: () => PhysicsBounds.fromCenterExtents(
+            Vector3(0.5, 0.0, 0.0),
+            Vector3.all(1.0),
+          ),
+        );
+        final hit = PhysicsContact.detect(solid, displacedSub);
+        expect(hit, isNotNull);
+        expect(hit!.penetrationDepth, closeTo(1.5, 1e-6));
+      },
+    );
+
+    test(
+      'SAIA-ENGINE-010 #2: evaluating A with null bounds still evaluates B in exact A-then-B order including B throws',
+      () {
+        final order = <String>[];
+        final aNull = PhysicsBody(
+          boundsProvider: () {
+            order.add('A');
+            return null;
+          },
+        );
+        final bCounted = PhysicsBody(
+          boundsProvider: () {
+            order.add('B');
+            return PhysicsBounds.fromCenterExtents(
+              Vector3.zero(),
+              Vector3.all(1.0),
+            );
+          },
+        );
+        expect(PhysicsContact.detect(aNull, bCounted), isNull);
+        expect(order, ['A', 'B']);
+
+        final bThrowing = PhysicsBody(
+          boundsProvider: () {
+            order.add('B_throw');
+            throw StateError('provider B failure');
+          },
+        );
+        expect(
+          () => PhysicsContact.detect(aNull, bThrowing),
+          throwsStateError,
+        );
+        expect(order, ['A', 'B', 'A', 'B_throw']);
+      },
+    );
   });
 
   group('fixed-step world', () {
