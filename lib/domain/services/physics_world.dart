@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:vector_math/vector_math.dart';
+import 'package:vrlizate_core/vrlizate_core.dart';
 
 import '../../utils/constants/vr_physics_constants.dart';
 import '../../utils/physics_validator.dart';
@@ -13,16 +14,22 @@ import '../models/physics_raycast_hit.dart';
 /// Excess elapsed time is discarded rather than blocking rendering after a
 /// pause. [droppedTime] exposes that choice; reset the accumulator on lifecycle
 /// suspension. Forces apply through all substeps in the next processed update.
-class PhysicsWorld<T extends PhysicsBody> {
+class PhysicsWorld<T extends PhysicsBody>
+    implements VrPhysicsWorldRepository, VrPhysicsService {
   final List<T> bodies = [];
+  @override
+  int get bodyCount => bodies.length;
   double? groundY;
   final Vector3 gravity;
+  @override
   final double fixedTimeStep;
   final int maxSubSteps;
   final double maxFrameTime;
   final int maxBodies;
   double _accumulator = 0;
+  @override
   double droppedTime = 0;
+  @override
   int lastStepCount = 0;
 
   PhysicsWorld({
@@ -67,11 +74,23 @@ class PhysicsWorld<T extends PhysicsBody> {
 
   void removeBody(T body) => bodies.remove(body);
 
+  @override
   void resetAccumulator() {
     _accumulator = 0;
     lastStepCount = 0;
   }
 
+  @override
+  void step(double elapsedSeconds) => update(elapsedSeconds);
+
+  @override
+  VrSpatialRayHit? raycastClosest(
+    Vector3 origin,
+    Vector3 direction, {
+    double maxDistance = VrPhysicsConstants.defaultMaxRaycastDistance,
+  }) => raycast(origin, direction, maxDistance: maxDistance);
+
+  @override
   void update(double elapsed) {
     PhysicsValidator.validateElapsed(elapsed);
     PhysicsValidator.validateFiniteVector(
@@ -119,6 +138,7 @@ class PhysicsWorld<T extends PhysicsBody> {
 
   /// Casts a ray from [origin] along [direction] up to [maxDistance] meters,
   /// returning the closest [PhysicsRaycastHit] against active body bounds, or `null`.
+  @override
   PhysicsRaycastHit? raycast(
     Vector3 origin,
     Vector3 direction, {
